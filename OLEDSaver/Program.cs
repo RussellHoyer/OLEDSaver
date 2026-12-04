@@ -51,11 +51,7 @@ sealed class Program
 
     private static void ConfigureLogging()
     {
-        var logDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "OLEDSaver",
-            "logs");
-        Directory.CreateDirectory(logDirectory);
+        var (logDirectory, isFallback) = ResolveLogDirectory();
         var logPath = Path.Combine(logDirectory, "oledsaver-.log");
         var currentLogPath = Path.Combine(
             logDirectory,
@@ -79,7 +75,51 @@ sealed class Program
                 "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} [{Level:u3}] ({ThreadId}) {SourceContext}: {Message:lj}{NewLine}{Exception}")
             .CreateLogger();
 
-        Log.Information("Logging to {LogPath}; minimum level is {MinimumLevel}", currentLogPath, minimumLevel);
+        Serilog.Log.Information(
+            "Logging to {LogPath}; fallback={IsFallback}; minimum level is {MinimumLevel}",
+            currentLogPath,
+            isFallback,
+            minimumLevel);
+    }
+
+    private static (string Directory, bool IsFallback) ResolveLogDirectory()
+    {
+        var executableLogDirectory = Path.Combine(AppContext.BaseDirectory, "logs");
+        try
+        {
+            Directory.CreateDirectory(executableLogDirectory);
+            var testFilePath = Path.Combine(executableLogDirectory, $".write-test-{Guid.NewGuid():N}");
+            using (var stream = new FileStream(
+                       testFilePath,
+                       FileMode.CreateNew,
+                       FileAccess.Write,
+                       FileShare.None,
+                       1,
+                       FileOptions.DeleteOnClose))
+            {
+                stream.WriteByte(0);
+            }
+
+            return (executableLogDirectory, false);
+        }
+        catch (IOException)
+        {
+            return ResolveFallbackLogDirectory();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return ResolveFallbackLogDirectory();
+        }
+    }
+
+    private static (string Directory, bool IsFallback) ResolveFallbackLogDirectory()
+    {
+        var localAppDataLogDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "OLEDSaver",
+            "logs");
+        Directory.CreateDirectory(localAppDataLogDirectory);
+        return (localAppDataLogDirectory, true);
     }
 
     private static void RegisterGlobalExceptionHandlers()
