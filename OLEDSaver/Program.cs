@@ -143,11 +143,9 @@ sealed class Program
     {
         Avalonia.Logging.Logger.Sink = new SerilogAvaloniaSink();
 
+        // ReSharper disable once AssignNullToNotNullAttribute
         return AppBuilder.Configure<App>()
             .UsePlatformDetect()
-#if DEBUG
-            .WithDeveloperTools()
-#endif
             .WithInterFont();
     }
 }
