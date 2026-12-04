@@ -28,3 +28,11 @@ xattr -d com.apple.quarantine OLEDSaver
 ```
 
 The app extracts bundled native libraries to the .NET bundle cache on first launch (normally under `%TEMP%/.net` on Windows or `~/.net` on Linux and macOS). If that location is not writable, set `DOTNET_BUNDLE_EXTRACT_BASE_DIR` to a writable directory before launching the app.
+
+## Installation
+
+The package is compiled into a single executable for convenience and portability, so the only installation step is to extract the EXE to wherever you keep portable applications and just run it.
+
+## Issues and Feedback
+
+If you run into any problems or have any feedback on features you'd like to see, feel free to open an issue.
