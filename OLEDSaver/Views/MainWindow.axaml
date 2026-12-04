@@ -1,0 +1,102 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:viewModels="clr-namespace:OLEDSaver.ViewModels"
+        mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="480"
+        x:Class="OLEDSaver.Views.MainWindow"
+        x:DataType="viewModels:MainViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Title="OLEDSaver"
+        Width="{Binding WindowWidth, Mode=TwoWay}"
+        Height="{Binding WindowHeight, Mode=TwoWay}"
+        WindowDecorations="{Binding WindowDecorations}"
+        WindowState="{Binding WindowState, Mode=TwoWay}"
+        WindowStartupLocation="{Binding WindowStartupLocation}"
+        Background="Black">
+
+    <Design.DataContext>
+        <!-- This only sets the DataContext for the previewer in an IDE,
+             to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs) -->
+        <viewModels:MainViewModel />
+    </Design.DataContext>
+
+    <Window.KeyBindings>
+        <KeyBinding Gesture="C" Command="{Binding ExitApplicationCommand}" />
+        <KeyBinding Gesture="D" Command="{Binding ToggleGUICommand}" />
+        <KeyBinding Gesture="M" Command="{Binding ToggleWindowStateCommand}" />
+        <KeyBinding Gesture="S" Command="{Binding ToggleWindowStyleCommand}" />
+        <KeyBinding Gesture="F" Command="{Binding ToggleBlackoutCommand}" />
+    </Window.KeyBindings>
+
+    <Window.ContextMenu>
+        <ContextMenu>
+            <MenuItem Header="Maximize/Restore Window" Command="{Binding ToggleWindowStateCommand}" />
+            <MenuItem Header="Toggle Application Bar" Command="{Binding ToggleWindowStyleCommand}"
+                      ToggleType="CheckBox" IsChecked="{Binding AppBarVisible, Mode=OneWay}" />
+            <MenuItem Header="Toggle Blackout" Command="{Binding ToggleBlackoutCommand}"
+                      ToggleType="CheckBox" IsChecked="{Binding BlackoutSwitch, Mode=OneWay}" />
+            <MenuItem Header="Toggle UI visibility" Command="{Binding ToggleGUICommand}"
+                      ToggleType="CheckBox" IsChecked="{Binding DisplayGui, Mode=OneWay}" />
+            <Separator />
+            <MenuItem Header="Exit" Command="{Binding ExitApplicationCommand}" />
+        </ContextMenu>
+    </Window.ContextMenu>
+
+    <Grid IsVisible="{Binding DisplayGui}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="2*" />
+            <RowDefinition Height="2*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="2*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Key Bindings label area -->
+        <StackPanel Grid.Row="0" Grid.Column="0">
+            <Label Margin="5" FontSize="20" Foreground="AliceBlue" HorizontalContentAlignment="Center">Key Bindings</Label>
+            <Label Foreground="White" Content="C - Close the application." />
+            <Label Foreground="White" Content="D - Toggle UI visibility" />
+            <Label Foreground="White" Content="F - Switch between full screen resolution size and current size." />
+            <Label Foreground="White" Content="M - Maximize/restore the current window." />
+            <Label Foreground="White" Content="S - Shift between the WindowStyles (disables top application bar)." />
+        </StackPanel>
+
+        <!-- Display Info label area -->
+        <StackPanel Grid.Row="0" Grid.Column="1">
+            <Label Margin="5" FontSize="20" Foreground="AliceBlue" HorizontalAlignment="Center">Window Stats</Label>
+            <StackPanel Orientation="Horizontal">
+                <Label Foreground="White" Content="Version: " />
+                <Label Foreground="White" Content="{Binding CurrentAppVersion}"/>
+            </StackPanel>
+            <Label Foreground="White" Content="{Binding DisplayResolutionText}" />
+            <StackPanel Orientation="Horizontal">
+                <Label Foreground="White" Content="Height: " />
+                <Label Foreground="White" Content="{Binding WindowHeight}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+                <Label Foreground="White" Content="Width: " />
+                <Label Foreground="White" Content="{Binding WindowWidth}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+                <Label Foreground="White" Content="Top: " />
+                <Label Foreground="White" Content="{Binding WindowTop}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+                <Label Foreground="White" Content="Left " />
+                <Label Foreground="White" Content="{Binding WindowLeft}" />
+            </StackPanel>
+        </StackPanel>
+        
+        <!-- Settings label area -->
+        <!--<StackPanel Grid.Row="1">
+            <StackPanel Orientation="Horizontal">
+                <Label Content="Background color: " Foreground="White" />
+                <ComboBox>
+                    
+                </ComboBox>
+            </StackPanel>
+        </StackPanel>-->
+    </Grid>
+</Window>

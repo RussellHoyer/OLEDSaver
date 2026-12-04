@@ -1,4 +1,4 @@
-﻿using Newtonsoft.Json;
+﻿using System.Text.Json;
 using OLEDSaver.Models;
 using System;
 using System.IO;
@@ -15,6 +15,7 @@ namespace OLEDSaver.Providers
         private WindowConfigSettingsModel _windowConfigSettings;
 
         #endregion
+
         #region Constructors
 
         public ConfigSettingsProvider()
@@ -23,9 +24,11 @@ namespace OLEDSaver.Providers
         }
 
         #endregion
+
         #region Public Properties
 
         #endregion
+
         #region Methods
 
         public WindowConfigSettingsModel GetWindowConfigSettings()
@@ -36,11 +39,13 @@ namespace OLEDSaver.Providers
         public (bool Success, string Message) LoadConfigSettings(string filePath)
         {
             if (string.IsNullOrEmpty(filePath)) throw new ArgumentNullException(nameof(filePath));
-            if (!File.Exists(filePath)) throw new FileNotFoundException(String.Format("Could not find file '{0}'.", filePath));
+            if (!File.Exists(filePath))
+                throw new FileNotFoundException(String.Format("Could not find file '{0}'.", filePath));
 
             string fileData = File.ReadAllText(filePath);
-            WindowConfigSettingsModel? windowConfigSettings = JsonConvert.DeserializeObject<WindowConfigSettingsModel>(fileData);
-            
+            WindowConfigSettingsModel? windowConfigSettings =
+                JsonSerializer.Deserialize<WindowConfigSettingsModel>(fileData);
+
             if (windowConfigSettings == null)
                 return (false, "Error! Could not deserialize settings data!");
 
@@ -48,14 +53,16 @@ namespace OLEDSaver.Providers
             return (true, "Loaded Window config settings.");
         }
 
-        public (bool Success, string Message) SaveConfigSettings(string filePath, WindowConfigSettingsModel windowConfigSettings)
+        public (bool Success, string Message) SaveConfigSettings(string filePath,
+            WindowConfigSettingsModel windowConfigSettings)
         {
             if (string.IsNullOrEmpty(filePath)) throw new ArgumentNullException(nameof(filePath));
             ArgumentNullException.ThrowIfNull(windowConfigSettings, nameof(windowConfigSettings));
 
             try
             {
-                string fileData = JsonConvert.SerializeObject(windowConfigSettings, Formatting.Indented);
+                string fileData = JsonSerializer.Serialize(windowConfigSettings,
+                    new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(filePath, fileData);
                 return (true, "Config settings saved!");
             }

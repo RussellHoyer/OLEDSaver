@@ -1,10 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-namespace OLEDSaver.Models
+﻿namespace OLEDSaver.Models
 {
     public class WindowConfigSettingsModel
     {
@@ -13,7 +7,5 @@ namespace OLEDSaver.Models
 
         public double CurrentWidth { get; set; }
         public double CurrentHeight { get; set; }
-
-
     }
 }
