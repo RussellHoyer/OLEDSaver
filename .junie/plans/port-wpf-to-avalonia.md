@@ -5,92 +5,82 @@ sessionId: session-261203-192028-uqgh
 # Requirements
 
 ### Overview & Goals
-Finish porting the WPF `OLEDSaverWPF` app to the Avalonia `OLEDSaver` project (Avalonia 12.2.1, .NET 10, CommunityToolkit.Mvvm) so that it builds and behaves the same on every platform.
+Fix the bug where turning Blackout off (`F`) restores `WindowTop` correctly, and then the window drifts to the bottom of the primary screen (`WindowTop` shows 2070 instead of 1335).
 
 ### Scope
 **In scope**
-- Fix the 19 build errors in `MainViewModel.cs`.
-- Make one consistent namespace: rename `OLEDSaverr` to `OLEDSaver`.
-- Port `ConfigSettingsProvider`.
-- Fix `MainWindow.axaml` and its code-behind.
+- Window position sync between `Views/MainWindow.axaml.cs` and `ViewModels/MainViewModel.cs`.
+- The order in which Blackout restores the window.
 
 **Out of scope**
-- New features.
-- Removing the WPF project.
-- Packaging.
+- Saving the position to the config file.
+- Multi-monitor placement beyond restoring the saved position.
 
 ### Functional Requirements
-- Keyboard shortcuts work: C exits, D toggles the UI, M toggles maximize, S toggles the title bar, F toggles blackout.
-- The right-click menu runs the same commands, and its check marks show the current state.
-- Blackout maximizes the window with no title bar and hides the UI. Turning it off restores the previous size and position.
-- The stats panel shows the version, display resolution, and window size and position, and updates on resize.
-- Settings load from and save to `OLEDSaverConfig.json`.
+- When Blackout is turned off, the window returns to the exact size and position it had before Blackout. It does not drift afterwards.
+- The stats panel (`D`) shows the real window position while the window is in Normal state.
+- While the window is maximized or in Blackout, the maximized position (e.g. 1080) does not replace the saved position.
+- Moving the window by hand still updates the displayed position.
 
 # Technical Design
 
+### Current Implementation
+- `MainWindow.axaml.cs` syncs the position in both directions:
+  - **Window to view model (L34–41):** `PositionChanged` writes `WindowLeft` and then `WindowTop`.
+  - **View model to window (L21–25):** a `PropertyChanged` handler sets `Position = (WindowLeft, WindowTop)` on every change.
+- `MainViewModel.ToggleBlackout` sets `WindowState = Normal` and `WindowDecorations = Full`, then calls `RestoreWindowPositions()`. That sets Left, Top, Height and Width one at a time.
+
+### Root Cause
+1. Setting `WindowLeft` first pushes a mixed position to the window: the restored Left with the maximized Top (1080).
+2. The window manager applies the un-maximize and the title-bar change **asynchronously**, after the restore code has already run.
+3. Each window change sends `PositionChanged`. The handler writes that value into the view model, which sets `Position` again.
+4. On X11, the position you set (the inner window) and the position reported back (the outer frame) differ by the frame offset. Each round trip moves the window further, until the window manager clamps it at the bottom of the screen (2070).
+
 ### Key Decisions
-- **Commands:** use CommunityToolkit `[RelayCommand]`, replacing Prism-style `DelegateCommand`. Method names are chosen so the generated names match the XAML (`ToggleGUI`, `ToggleBlackout`, `ExitApplication`, …).
-- **Properties:** use `[ObservableProperty]` partial properties, replacing `RaisePropertyChanged`. This is the same style `Greeting` already uses.
-- **Title bar:** `WindowStyle` becomes `Avalonia.Controls.WindowDecorations` (`Full` / `None`).
-- **Screen size:** `SystemParameters` is replaced by `Screens.Primary`, read in `MainWindow.axaml.cs` on `Opened` and passed to `MainViewModel.SetDisplayInfo(w, h)`.
-- **Window position:** `Top`/`Left` can't be bound in Avalonia (`Position` is a `PixelPoint`). It is synced in code-behind through `PositionChanged` and the view model's `PropertyChanged`.
-- **JSON:** `System.Text.Json` replaces Newtonsoft, so no new package is needed.
-- **Exit:** `Environment.Exit` is replaced by `IClassicDesktopStyleApplicationLifetime.Shutdown()`.
+- **Position flows one way:** from the window to the view model only. `WindowLeft`/`WindowTop` become display-only. This removes the loop.
+- **Explicit restore request:** the view model raises a `RestorePositionRequested` event with the saved pixel position. This keeps `MainViewModel` free of Avalonia window types.
+- **Deferred restore:** the window applies the position with `Dispatcher.UIThread.Post(..., DispatcherPriority.Background)`, so it runs after the pending un-maximize, title-bar and size changes.
+- **Ignore positions while maximized:** `PositionChanged` doesn't write to the view model while `WindowState != Normal`, while `BlackoutSwitch` is on, or while a restore is still pending.
 
 ### Proposed Changes
-- **Namespace:** rename `OLEDSaverr` to `OLEDSaver` in `App.axaml(.cs)`, `ViewLocator.cs`, `ViewModelBase.cs` and `Views/MainWindow.axaml(.cs)`, and remove the `MainViewModel` alias.
 - **`OLEDSaver/ViewModels/MainViewModel.cs`:**
-  - Convert the properties and commands as described above.
-  - Add `SetDisplayInfo(double, double)`.
-  - Handle a nullable `CurrentAppVersion`.
-- **New `OLEDSaver/Providers/ConfigSettingsProvider.cs`:** ported from WPF, using System.Text.Json.
-- **Config path:** use `AppContext.BaseDirectory`.
-- **`Views/MainWindow.axaml`:**
-  - Add `Width`/`Height` (TwoWay), `WindowDecorations`, `WindowState`, `WindowStartupLocation` and `Background="Black"`.
-  - Change `KeyBinding` to `Gesture="X"`.
-  - Use `IsVisible="{Binding DisplayGui}"` in place of `Visibility` and the converter.
-  - Give menu items `ToggleType="CheckBox"` and `IsChecked` with `Mode=OneWay`.
-- **`Views/MainWindow.axaml.cs`:** add `Opened`, `SizeChanged` (runs `UpdateDisplayInfoCommand`) and `PositionChanged` handlers, plus the position-restore sync.
+  - Add `public event Action<double, double>? RestorePositionRequested;` (left, top).
+  - Change `RestoreWindowPositions()` so it restores `WindowWidth`/`WindowHeight` and the saved `WindowLeft`/`WindowTop` values (for display), then raises `RestorePositionRequested(left, top)`.
+  - In `ToggleBlackout`, set `BlackoutSwitch = false` before calling `RestoreWindowPositions()`, so the window knows Blackout has ended when the request arrives.
+- **`OLEDSaver/Views/MainWindow.axaml.cs`:**
+  - Remove the `PropertyChanged` handler that sets `Position`.
+  - On `Opened`, subscribe to `RestorePositionRequested`. On `Closed`, unsubscribe.
+  - Handler: set `_restorePending = true`, then post at `Background` priority: `Position = new PixelPoint((int)left, (int)top); _restorePending = false;`.
+  - In `PositionChanged`, return early if `_restorePending`, `WindowState != WindowState.Normal`, or `vm.BlackoutSwitch`. Otherwise copy `args.Point` into the view model.
 
 ### Risks
-- If `MenuItem.IsChecked` binds TwoWay, it fights the toggle commands; `Mode=OneWay` avoids this.
-- Screen bounds are in pixels, so divide by `Scaling` to get logical size.
+- Some X11 window managers apply their own remembered geometry after un-maximize, even after a Background-priority post. If that happens, apply the position a second time once the first `PositionChanged` after the restore arrives, or after a short `DispatcherTimer` delay. Do this at most once, so there's no loop.
+- `Position` is in physical pixels while `Width`/`Height` are logical. The saved values come from `PositionChanged` (pixels) and are applied back as pixels, so they stay consistent.
 
 # Testing
 
 ### Validation Approach
-- Build with `dotnet build OLEDSaver/OLEDSaver.csproj` and expect zero errors.
-- Lint the edited files in Rider.
-- The window behaviour (shortcuts, blackout) needs a desktop session to check. The agent will confirm it compiles; the user should check the runtime behaviour.
+- Run `dotnet build OLEDSaver/OLEDSaver.csproj` and expect 0 errors.
+- Lint the two edited files in Rider.
+- The window manager behaviour needs a desktop session. The user should confirm it at runtime.
 
 ### Key Scenarios
-- The compiled bindings in `MainWindow.axaml` resolve against `MainViewModel` with no errors.
-- Save, then load, round-trips `WindowConfigSettingsModel` through JSON.
+- Move the window to Top = 1335, press `F` twice, then `D`. The window is at 1335 and stays there.
+- During Blackout, the stats panel doesn't overwrite the saved position.
+- Dragging the window by hand afterwards updates the displayed position.
 
 # Delivery Steps
 
-### ✓ Step 1: Unify namespaces and port ConfigSettingsProvider
-The project uses only the `OLEDSaver` namespace and the provider exists.
-- Rename `OLEDSaverr` to `OLEDSaver` in `App.axaml(.cs)`, `ViewLocator.cs`, `ViewModelBase.cs`, `MainWindow.axaml(.cs)` and `Title`.
-- Remove the alias in `App.axaml.cs`.
-- Add `Providers/ConfigSettingsProvider.cs`, ported from WPF and using System.Text.Json.
+### ✓ Step 1: Replace two-way position sync with an explicit restore request
+`MainViewModel` no longer pushes the position into the window through property changes, so the feedback loop is gone.
+- Add the `RestorePositionRequested` event to `MainViewModel`.
+- Rework `RestoreWindowPositions()` to restore the size first and then raise the event with the saved Left/Top.
+- In `ToggleBlackout`, clear `BlackoutSwitch` before the restore.
+- In `MainWindow.axaml.cs`, remove the `PropertyChanged` handler that sets `Position`.
 
-### ✓ Step 2: Convert MainViewModel to CommunityToolkit and Avalonia APIs
-`MainViewModel.cs` compiles.
-- Change the properties to `[ObservableProperty]` partials and delete the backing fields.
-- Change the commands to `[RelayCommand]` methods whose generated names match the XAML.
-- Replace `WindowStyle` with `WindowDecorations`.
-- Replace `SystemParameters` with a public `SetDisplayInfo(w, h)`.
-- Shut down through the desktop lifetime.
-- Use `AppContext.BaseDirectory` for the config path.
-- Validate the view-model changes; run the clean solution build after Step 3 because the AXAML port is intentionally deferred.
-
-### ✓ Step 3: Fix MainWindow.axaml and code-behind
-The window behaves like the WPF version and the solution builds clean.
-- Add the window size, decorations, state, startup location and background bindings.
-- Change `KeyBinding` to `Gesture`.
-- Use `IsVisible` in place of the converter.
-- Make menu items checkable with OneWay `IsChecked`.
-- In code-behind, add the `Opened` (screen info), `SizeChanged` (update info) and `PositionChanged` handlers.
-- Restore the window position when the view model's `WindowTop`/`WindowLeft` change.
-- Run a final build and lint.
+### ✓ Step 2: Apply the deferred restore and guard PositionChanged in MainWindow
+Turning Blackout off puts the window back at its saved position, and it doesn't drift afterwards.
+- Subscribe to `RestorePositionRequested` on `Opened` and unsubscribe on `Closed`.
+- Apply `Position` with `Dispatcher.UIThread.Post` at `Background` priority, guarded by a `_restorePending` flag.
+- Skip `PositionChanged` view-model updates while a restore is pending, while not in Normal state, or while in Blackout.
+- Build and lint, and note the runtime scenario for the user to check.

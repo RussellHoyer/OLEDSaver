@@ -19,6 +19,8 @@ public partial class MainViewModel : ViewModelBase
     private WindowConfigSettingsModel _windowConfigSettings;
     private readonly Dictionary<string, object> _displayPositions = new();
 
+    public event Action<double, double>? RestorePositionRequested;
+
     public MainViewModel()
     {
         // property init
@@ -72,10 +74,10 @@ public partial class MainViewModel : ViewModelBase
         {
             WindowState = WindowState.Normal;
             WindowDecorations = Avalonia.Controls.WindowDecorations.Full;
+            BlackoutSwitch = false;
             RestoreWindowPositions();
             AppBarVisible = true;
             DisplayGui = true;
-            BlackoutSwitch = false;
         }
         else
         {
@@ -90,17 +92,24 @@ public partial class MainViewModel : ViewModelBase
 
     private void RestoreWindowPositions()
     {
-        if (_displayPositions.TryGetValue("windowLeft", out var windowLeft))
-            WindowLeft = (double)windowLeft;
+        var left = _displayPositions.TryGetValue("windowLeft", out var windowLeft)
+            ? (double)windowLeft
+            : WindowLeft;
+        var top = _displayPositions.TryGetValue("windowTop", out var windowTop)
+            ? (double)windowTop
+            : WindowTop;
+        var height = _displayPositions.TryGetValue("windowHeight", out var windowHeight)
+            ? (double)windowHeight
+            : WindowHeight;
+        var width = _displayPositions.TryGetValue("windowWidth", out var windowWidth)
+            ? (double)windowWidth
+            : WindowWidth;
 
-        if (_displayPositions.TryGetValue("windowTop", out var windowTop))
-            WindowTop = (double)windowTop;
-
-        if (_displayPositions.TryGetValue("windowHeight", out var windowHeight))
-            WindowHeight = (double)windowHeight;
-
-        if (_displayPositions.TryGetValue("windowWidth", out var windowWidth))
-            WindowWidth = (double)windowWidth;
+        WindowHeight = height;
+        WindowWidth = width;
+        WindowLeft = left;
+        WindowTop = top;
+        RestorePositionRequested?.Invoke(left, top);
     }
 
     private void SaveWindowPositions()
