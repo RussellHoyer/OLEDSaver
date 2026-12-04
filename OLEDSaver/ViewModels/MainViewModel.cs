@@ -9,11 +9,14 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OLEDSaver.Models;
 using OLEDSaver.Providers;
+using Serilog;
 
 namespace OLEDSaver.ViewModels;
 
 public partial class MainViewModel : ViewModelBase
 {
+    private static readonly ILogger Log = Serilog.Log.ForContext<MainViewModel>();
+
     private readonly string _configSettingsFilepath;
     private readonly ConfigSettingsProvider _configSettingsProvider;
     private WindowConfigSettingsModel _windowConfigSettings;
@@ -29,6 +32,9 @@ public partial class MainViewModel : ViewModelBase
         _configSettingsFilepath = Path.Combine(AppContext.BaseDirectory, "OLEDSaverConfig.json");
 
         SetWindowDimensions();
+        Log.Information(
+            "MainViewModel initialized: configPath={ConfigPath} defaultWidth={WindowWidth} defaultHeight={WindowHeight}",
+            _configSettingsFilepath, WindowWidth, WindowHeight);
     }
 
     #region Bindable Properties
@@ -70,40 +76,65 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ToggleBlackout()
     {
-        if (BlackoutSwitch)
+        LogCommandState(nameof(ToggleBlackout), "before");
+        try
         {
-            WindowState = WindowState.Normal;
-            WindowDecorations = Avalonia.Controls.WindowDecorations.Full;
-            BlackoutSwitch = false;
-            RestoreWindowPositions();
-            AppBarVisible = true;
-            DisplayGui = true;
+            if (BlackoutSwitch)
+            {
+                WindowState = WindowState.Normal;
+                WindowDecorations = Avalonia.Controls.WindowDecorations.Full;
+                BlackoutSwitch = false;
+                RestoreWindowPositions();
+                AppBarVisible = true;
+                DisplayGui = true;
+            }
+            else
+            {
+                SaveWindowPositions();
+                WindowState = WindowState.Maximized;
+                WindowDecorations = Avalonia.Controls.WindowDecorations.None;
+                AppBarVisible = false;
+                DisplayGui = false;
+                BlackoutSwitch = true;
+            }
         }
-        else
+        finally
         {
-            SaveWindowPositions();
-            WindowState = WindowState.Maximized;
-            WindowDecorations = Avalonia.Controls.WindowDecorations.None;
-            AppBarVisible = false;
-            DisplayGui = false;
-            BlackoutSwitch = true;
+            LogCommandState(nameof(ToggleBlackout), "after");
         }
     }
 
     private void RestoreWindowPositions()
     {
-        var left = _displayPositions.TryGetValue("windowLeft", out var windowLeft)
-            ? (double)windowLeft
+        var hasSavedLeft = _displayPositions.TryGetValue("windowLeft", out var windowLeft);
+        var hasSavedTop = _displayPositions.TryGetValue("windowTop", out var windowTop);
+        var hasSavedHeight = _displayPositions.TryGetValue("windowHeight", out var windowHeight);
+        var hasSavedWidth = _displayPositions.TryGetValue("windowWidth", out var windowWidth);
+
+        var left = hasSavedLeft
+            ? (double)windowLeft!
             : WindowLeft;
-        var top = _displayPositions.TryGetValue("windowTop", out var windowTop)
-            ? (double)windowTop
+        var top = hasSavedTop
+            ? (double)windowTop!
             : WindowTop;
-        var height = _displayPositions.TryGetValue("windowHeight", out var windowHeight)
-            ? (double)windowHeight
+        var height = hasSavedHeight
+            ? (double)windowHeight!
             : WindowHeight;
-        var width = _displayPositions.TryGetValue("windowWidth", out var windowWidth)
-            ? (double)windowWidth
+        var width = hasSavedWidth
+            ? (double)windowWidth!
             : WindowWidth;
+
+        Log.Information(
+            "Restoring window position: left={Left} from={LeftSource} top={Top} from={TopSource} width={Width} from={WidthSource} height={Height} from={HeightSource} restoreSubscribers={HasSubscribers}",
+            left,
+            hasSavedLeft ? "saved" : "fallback",
+            top,
+            hasSavedTop ? "saved" : "fallback",
+            width,
+            hasSavedWidth ? "saved" : "fallback",
+            height,
+            hasSavedHeight ? "saved" : "fallback",
+            RestorePositionRequested is not null);
 
         WindowHeight = height;
         WindowWidth = width;
@@ -114,6 +145,8 @@ public partial class MainViewModel : ViewModelBase
 
     private void SaveWindowPositions()
     {
+        Log.Information("Saving window position: left={Left} top={Top} width={Width} height={Height}",
+            WindowLeft, WindowTop, WindowWidth, WindowHeight);
         _displayPositions["windowLeft"] = WindowLeft;
         _displayPositions["windowTop"] = WindowTop;
         _displayPositions["windowHeight"] = WindowHeight;
@@ -123,49 +156,90 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ExitApplication()
     {
-        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.Shutdown();
+        LogCommandState(nameof(ExitApplication), "before");
+        try
+        {
+            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+                desktop.Shutdown();
+        }
+        finally
+        {
+            LogCommandState(nameof(ExitApplication), "after");
+        }
     }
 
     [RelayCommand]
     private void ToggleGUI()
     {
-        DisplayGui = !DisplayGui;
+        LogCommandState(nameof(ToggleGUI), "before");
+        try
+        {
+            DisplayGui = !DisplayGui;
+        }
+        finally
+        {
+            LogCommandState(nameof(ToggleGUI), "after");
+        }
     }
 
     [RelayCommand]
     private void ToggleWindowStyle()
     {
-        if (WindowDecorations == Avalonia.Controls.WindowDecorations.Full)
+        LogCommandState(nameof(ToggleWindowStyle), "before");
+        try
         {
-            WindowDecorations = Avalonia.Controls.WindowDecorations.None;
-            AppBarVisible = false;
+            if (WindowDecorations == Avalonia.Controls.WindowDecorations.Full)
+            {
+                WindowDecorations = Avalonia.Controls.WindowDecorations.None;
+                AppBarVisible = false;
+            }
+            else
+            {
+                WindowDecorations = Avalonia.Controls.WindowDecorations.Full;
+                AppBarVisible = true;
+            }
         }
-        else
+        finally
         {
-            WindowDecorations = Avalonia.Controls.WindowDecorations.Full;
-            AppBarVisible = true;
+            LogCommandState(nameof(ToggleWindowStyle), "after");
         }
     }
 
     [RelayCommand]
     private void ToggleWindowState()
     {
-        if (WindowState == WindowState.Maximized)
-            WindowState = WindowState.Normal;
-        else
-            WindowState = WindowState.Maximized;
+        LogCommandState(nameof(ToggleWindowState), "before");
+        try
+        {
+            if (WindowState == WindowState.Maximized)
+                WindowState = WindowState.Normal;
+            else
+                WindowState = WindowState.Maximized;
+        }
+        finally
+        {
+            LogCommandState(nameof(ToggleWindowState), "after");
+        }
     }
 
     [RelayCommand]
     private void UpdateDisplayInfo()
     {
-        WindowResolutionText = $"Current dimensions: {WindowWidth}x{WindowHeight}";
-        DisplayResolutionText = $"Display dimensions: {DisplayWidth}x{DisplayHeight}";
+        LogCommandState(nameof(UpdateDisplayInfo), "before");
+        try
+        {
+            WindowResolutionText = $"Current dimensions: {WindowWidth}x{WindowHeight}";
+            DisplayResolutionText = $"Display dimensions: {DisplayWidth}x{DisplayHeight}";
+        }
+        finally
+        {
+            LogCommandState(nameof(UpdateDisplayInfo), "after");
+        }
     }
 
     public void SetDisplayInfo(double width, double height)
     {
+        Log.Information("Setting display info: width={DisplayWidth} height={DisplayHeight}", width, height);
         DisplayWidth = width;
         DisplayHeight = height;
         SetWindowDimensions();
@@ -175,14 +249,69 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void SaveConfigSettings()
     {
-        _configSettingsProvider.SaveConfigSettings(_configSettingsFilepath, _windowConfigSettings);
+        LogCommandState(nameof(SaveConfigSettings), "before");
+        try
+        {
+            var result = _configSettingsProvider.SaveConfigSettings(_configSettingsFilepath, _windowConfigSettings);
+            if (result.Success)
+                Log.Information("SaveConfigSettings result: success={Success} message={Message}", result.Success,
+                    result.Message);
+            else
+                Log.Warning("SaveConfigSettings result: success={Success} message={Message}", result.Success,
+                    result.Message);
+        }
+        finally
+        {
+            LogCommandState(nameof(SaveConfigSettings), "after");
+        }
     }
 
     [RelayCommand]
     private void LoadConfigSettings()
     {
-        _configSettingsProvider.LoadConfigSettings(_configSettingsFilepath);
-        _windowConfigSettings = _configSettingsProvider.GetWindowConfigSettings();
+        LogCommandState(nameof(LoadConfigSettings), "before");
+        try
+        {
+            try
+            {
+                var result = _configSettingsProvider.LoadConfigSettings(_configSettingsFilepath);
+                if (result.Success)
+                    Log.Information("LoadConfigSettings result: success={Success} message={Message}", result.Success,
+                        result.Message);
+                else
+                    Log.Warning("LoadConfigSettings result: success={Success} message={Message}", result.Success,
+                        result.Message);
+
+                _windowConfigSettings = _configSettingsProvider.GetWindowConfigSettings();
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "LoadConfigSettings failed for {ConfigPath}", _configSettingsFilepath);
+            }
+        }
+        finally
+        {
+            LogCommandState(nameof(LoadConfigSettings), "after");
+        }
+    }
+
+    private void LogCommandState(string command, string phase)
+    {
+        Log.Debug(
+            "{Command} {Phase}: state={WindowState} decorations={WindowDecorations} blackout={Blackout} gui={DisplayGui} appBar={AppBarVisible} position={WindowLeft},{WindowTop} size={WindowWidth}x{WindowHeight} display={DisplayWidth}x{DisplayHeight}",
+            command,
+            phase,
+            WindowState,
+            WindowDecorations,
+            BlackoutSwitch,
+            DisplayGui,
+            AppBarVisible,
+            WindowLeft,
+            WindowTop,
+            WindowWidth,
+            WindowHeight,
+            DisplayWidth,
+            DisplayHeight);
     }
 
     #endregion

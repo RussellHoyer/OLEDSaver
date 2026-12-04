@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using OLEDSaver.ViewModels;
+using Serilog;
 
 namespace OLEDSaver;
 
@@ -14,6 +15,8 @@ namespace OLEDSaver;
     Url = "https://docs.avaloniaui.net/docs/concepts/view-locator")]
 public class ViewLocator : IDataTemplate
 {
+    private static readonly ILogger Log = Serilog.Log.ForContext<ViewLocator>();
+
     public Control? Build(object? param)
     {
         if (param is null)
@@ -27,6 +30,8 @@ public class ViewLocator : IDataTemplate
             return (Control)Activator.CreateInstance(type)!;
         }
 
+        Log.Warning("No view found for view model type {ViewModelType}; expected view type {ViewTypeName}",
+            param.GetType().FullName, name);
         return new TextBlock { Text = "Not Found: " + name };
     }
 
